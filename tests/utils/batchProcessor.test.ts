@@ -2,6 +2,7 @@
  * Unit tests for BatchProcessor utility
  */
 
+import { jest } from '@jest/globals';
 import { BatchProcessor } from '../../src/utils/batchProcessor.js';
 import { RateLimiter } from '../../src/utils/rateLimiter.js';
 
@@ -41,6 +42,40 @@ describe('BatchProcessor', () => {
       expect(result.summary.succeeded).toBe(0);
       expect(result.summary.failed).toBe(0);
       expect(result.results).toEqual([]);
+    });
+
+    it('should return planned inputs without invoking the processor during a dry run', async () => {
+      const execute = jest.fn(async (item: number) => item * 2);
+      const progressCalls: Array<[number, number]> = [];
+
+      const result = await processor.processBatch(
+        [1, 2],
+        execute,
+        {
+          dryRun: true,
+          onProgress: (completed, total) => {
+            progressCalls.push([completed, total]);
+          }
+        }
+      );
+
+      expect(execute).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        success: true,
+        summary: {
+          total: 2,
+          succeeded: 2,
+          failed: 0
+        },
+        results: [
+          { index: 0, success: true, dryRun: true, input: 1 },
+          { index: 1, success: true, dryRun: true, input: 2 }
+        ]
+      });
+      expect(progressCalls).toEqual([
+        [1, 2],
+        [2, 2]
+      ]);
     });
 
     it('should continue on error when continueOnError is true', async () => {

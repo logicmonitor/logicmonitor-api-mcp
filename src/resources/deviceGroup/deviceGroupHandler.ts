@@ -8,6 +8,7 @@ import { BatchOperationResolver } from '../base/batchResolver.js';
 import { LogicMonitorClient } from '../../api/client.js';
 import { SessionManager } from '../../session/sessionManager.js';
 import { throwBatchFailure } from '../../utils/batchUtils.js';
+import type { BatchResult } from '../../utils/batchProcessor.js';
 import type { LMDeviceGroup } from '../../types/logicmonitor.js';
 import type {
   ListOperationArgs,
@@ -121,9 +122,16 @@ export class DeviceGroupHandler extends ResourceHandler<LMDeviceGroup> {
       {
         maxConcurrent: batchOptions.maxConcurrent || 5,
         continueOnError: batchOptions.continueOnError ?? true,
-        retryOnRateLimit: true
+        retryOnRateLimit: true,
+        dryRun: batchOptions.dryRun
       }
     );
+
+    if (batchOptions.dryRun) {
+      return this.buildDryRunResult('create', batchResult, {
+        batch: isBatch
+      });
+    }
 
     if (!isBatch) {
       const entry = batchResult.results[0];
@@ -159,17 +167,43 @@ export class DeviceGroupHandler extends ResourceHandler<LMDeviceGroup> {
 
   protected async handleUpdate(args: UpdateOperationArgs): Promise<OperationResult<LMDeviceGroup>> {
     const validated = validateUpdateDeviceGroup(args);
+    const batchOptions = BatchOperationResolver.extractBatchOptions(validated);
 
     if (BatchOperationResolver.isBatchOperation(validated, 'groups')) {
       return this.handleBatchUpdate(validated);
     }
 
-    const groupId = validated.id ?? this.resolveId(validated);
+    const groupId = validated.id ?? validated.groupId ?? this.resolveId(validated);
     if (typeof groupId !== 'number') {
       throw new McpError(ErrorCode.InvalidParams, 'Device group ID must be a number');
     }
 
-    const { id: _id, operation: _operation, groups: _groups, applyToPrevious: _applyToPrevious, filter: _filter, batchOptions: _batchOptions, ...updates } = validated;
+    const {
+      id: _id,
+      groupId: _groupId,
+      operation: _operation,
+      groups: _groups,
+      applyToPrevious: _applyToPrevious,
+      filter: _filter,
+      batchOptions: _batchOptions,
+      ...updates
+    } = validated;
+
+    if (batchOptions.dryRun) {
+      const batchResult = await this.processBatch(
+        [{ groupId, updates }],
+        async ({ groupId, updates }) => this.client.updateDeviceGroup(groupId, updates),
+        {
+          dryRun: true,
+          retryOnRateLimit: true
+        }
+      );
+      return this.buildDryRunResult('update', batchResult, {
+        batch: false,
+        groupId
+      });
+    }
+
     const apiResult = await this.client.updateDeviceGroup(groupId, updates);
 
     const result: OperationResult<LMDeviceGroup> = {
@@ -186,17 +220,35 @@ export class DeviceGroupHandler extends ResourceHandler<LMDeviceGroup> {
 
   protected async handleDelete(args: DeleteOperationArgs): Promise<OperationResult<LMDeviceGroup>> {
     const validated = validateDeleteDeviceGroup(args);
+    const batchOptions = BatchOperationResolver.extractBatchOptions(validated);
 
     if (BatchOperationResolver.isBatchOperation(validated, 'groups')) {
       return this.handleBatchDelete(validated);
     }
 
-    const groupId = validated.id ?? this.resolveId(validated);
+    const groupId = validated.id ?? validated.groupId ?? this.resolveId(validated);
     if (typeof groupId !== 'number') {
       throw new McpError(ErrorCode.InvalidParams, 'Device group ID must be a number');
     }
 
     const deleteChildren = (validated as Record<string, unknown>).deleteChildren as boolean ?? false;
+
+    if (batchOptions.dryRun) {
+      const batchResult = await this.processBatch(
+        [{ groupId, deleteChildren }],
+        async ({ groupId, deleteChildren }) => this.client.deleteDeviceGroup(groupId, { deleteChildren }),
+        {
+          dryRun: true,
+          retryOnRateLimit: true
+        }
+      );
+      return this.buildDryRunResult('delete', batchResult, {
+        batch: false,
+        groupId,
+        deleteChildren
+      });
+    }
+
     const apiResult = await this.client.deleteDeviceGroup(groupId, {
       deleteChildren
     });
@@ -215,7 +267,7 @@ export class DeviceGroupHandler extends ResourceHandler<LMDeviceGroup> {
 
   private async handleBatchUpdate(args: UpdateOperationArgs): Promise<OperationResult<LMDeviceGroup>> {
     const batchOptions = BatchOperationResolver.extractBatchOptions(args);
-    const resolution = await BatchOperationResolver.resolveItems<Record<string, unknown>>(
+    const resolution = await BatchOperationResolver.resolveItems<Record<string, unknown> | number>(
       args,
       this.sessionContext,
       this.client,
@@ -227,8 +279,11 @@ export class DeviceGroupHandler extends ResourceHandler<LMDeviceGroup> {
 
     const globalUpdates = (args.updates || {}) as Record<string, unknown>;
     const updateOps = resolution.items.map(item => ({
-      groupId: (item.id || item.groupId) as number,
-      updates: { ...item, ...globalUpdates }
+      groupId: this.resolveGroupId(item),
+      updates: {
+        ...(typeof item === 'object' ? item : {}),
+        ...globalUpdates
+      }
     }));
 
     const batchResult = await this.processBatch(
@@ -237,9 +292,18 @@ export class DeviceGroupHandler extends ResourceHandler<LMDeviceGroup> {
       {
         maxConcurrent: batchOptions.maxConcurrent || 5,
         continueOnError: batchOptions.continueOnError ?? true,
-        retryOnRateLimit: true
+        retryOnRateLimit: true,
+        dryRun: batchOptions.dryRun
       }
     );
+
+    if (batchOptions.dryRun) {
+      return this.buildDryRunResult('update', batchResult, {
+        batch: true,
+        mode: resolution.mode,
+        source: resolution.source
+      });
+    }
 
     const result: OperationResult<LMDeviceGroup> = {
       success: batchResult.success,
@@ -255,7 +319,7 @@ export class DeviceGroupHandler extends ResourceHandler<LMDeviceGroup> {
 
   private async handleBatchDelete(args: DeleteOperationArgs): Promise<OperationResult<LMDeviceGroup>> {
     const batchOptions = BatchOperationResolver.extractBatchOptions(args);
-    const resolution = await BatchOperationResolver.resolveItems<Record<string, unknown>>(
+    const resolution = await BatchOperationResolver.resolveItems<Record<string, unknown> | number>(
       args,
       this.sessionContext,
       this.client,
@@ -266,7 +330,7 @@ export class DeviceGroupHandler extends ResourceHandler<LMDeviceGroup> {
     BatchOperationResolver.validateBatchSafety(resolution, 'delete');
 
     const deleteOps = resolution.items.map(item => ({
-      groupId: (item.id || item.groupId) as number,
+      groupId: this.resolveGroupId(item),
       deleteChildren: (args as Record<string, unknown>).deleteChildren as boolean ?? false
     }));
 
@@ -276,9 +340,18 @@ export class DeviceGroupHandler extends ResourceHandler<LMDeviceGroup> {
       {
         maxConcurrent: batchOptions.maxConcurrent || 5,
         continueOnError: batchOptions.continueOnError ?? true,
-        retryOnRateLimit: true
+        retryOnRateLimit: true,
+        dryRun: batchOptions.dryRun
       }
     );
+
+    if (batchOptions.dryRun) {
+      return this.buildDryRunResult('delete', batchResult, {
+        batch: true,
+        mode: resolution.mode,
+        source: resolution.source
+      });
+    }
 
     const result: OperationResult<LMDeviceGroup> = {
       success: batchResult.success,
@@ -289,5 +362,41 @@ export class DeviceGroupHandler extends ResourceHandler<LMDeviceGroup> {
     this.recordAndStore('delete', result);
 
     return result;
+  }
+
+  private resolveGroupId(item: Record<string, unknown> | number): number {
+    const groupId = typeof item === 'number'
+      ? item
+      : item.id ?? item.groupId;
+
+    if (typeof groupId !== 'number') {
+      throw new McpError(
+        ErrorCode.InvalidParams,
+        'Device group ID is required for batch operations'
+      );
+    }
+
+    return groupId;
+  }
+
+  private buildDryRunResult(
+    operation: 'create' | 'update' | 'delete',
+    batchResult: BatchResult<unknown>,
+    request: Record<string, unknown>
+  ): OperationResult<LMDeviceGroup> {
+    return {
+      success: batchResult.success,
+      dryRun: true,
+      request: {
+        operation,
+        dryRun: true,
+        ...request
+      },
+      summary: batchResult.summary,
+      results: batchResult.results.map(result => ({
+        ...result,
+        data: result.data as LMDeviceGroup | undefined
+      }))
+    };
   }
 }

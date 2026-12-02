@@ -15,6 +15,8 @@ import type { LogicMonitorResponseMeta } from '../api/client.js';
 export interface BatchItem<T> {
   index: number;
   success: boolean;
+  dryRun?: boolean;
+  input?: unknown;
   data?: T;
   error?: string;
   diagnostics?: BatchDiagnostics;
@@ -50,6 +52,7 @@ export interface BatchOptions {
   };
   onProgress?: (completed: number, total: number) => void;
   continueOnError?: boolean;
+  dryRun?: boolean;
 }
 
 export class BatchProcessor {
@@ -79,12 +82,38 @@ export class BatchProcessor {
       retryOnRateLimit = true,
       retryOptions = {},
       onProgress,
-      continueOnError = true
+      continueOnError = true,
+      dryRun = false
     } = options;
 
     const results: BatchItem<TData>[] = [];
     const total = items.length;
     let completed = 0;
+
+    if (dryRun) {
+      for (const [index, item] of items.entries()) {
+        results[index] = {
+          index,
+          success: true,
+          dryRun: true,
+          input: item
+        };
+        completed++;
+        if (onProgress) {
+          onProgress(completed, total);
+        }
+      }
+
+      return {
+        success: true,
+        results,
+        summary: {
+          total,
+          succeeded: total,
+          failed: 0
+        }
+      };
+    }
 
     // Process items in chunks based on maxConcurrent
     for (let i = 0; i < items.length; i += maxConcurrent) {

@@ -246,6 +246,8 @@ export abstract class ResourceHandler<T = unknown> {
     return batch.results.map(entry => ({
       index: entry.index,
       success: entry.success,
+      dryRun: entry.dryRun,
+      input: entry.input,
       data: entry.data,
       error: entry.error,
       diagnostics: entry.diagnostics,
