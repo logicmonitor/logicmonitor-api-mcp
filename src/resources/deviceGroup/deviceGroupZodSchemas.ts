@@ -12,6 +12,14 @@ const customPropertySchema = z.object({
   value: z.string().describe('Custom property value')
 });
 
+const deviceGroupTargetSchema = z.object({
+  id: z.number().describe('Device group ID (preferred). Alias: groupId').optional(),
+  groupId: z.number().describe('Alias for id. Prefer using id instead.').optional()
+}).passthrough().refine(
+  target => target.id !== undefined || target.groupId !== undefined,
+  { message: 'id or groupId is required for each target device group', path: ['id'] }
+);
+
 const batchOptionsSchema = z.object({
   maxConcurrent: z.number().min(1).max(50).describe('Max parallel API requests (default 5)').optional(),
   continueOnError: z.boolean().describe('If true, continue processing remaining items when one fails').optional(),
@@ -87,12 +95,9 @@ export const DeviceGroupUpdateArgsSchema = z.object({
   description: z.string().describe('New description for the device group').optional(),
   appliesTo: z.string().describe('New appliesTo expression for dynamic group membership').optional(),
   customProperties: z.array(customPropertySchema).describe('Custom properties to set on this group').optional(),
-  groups: z.array(z.object({
-    id: z.number().describe('Device group ID (preferred). Alias: groupId').optional(),
-    groupId: z.number().describe('Alias for id. Prefer using id instead.').optional()
-  }).passthrough()).min(1).describe('Array of device group objects for batch update, each with its own id and fields to change').optional(),
+  groups: z.array(deviceGroupTargetSchema).min(1).describe('Array of device group objects for batch update, each with its own id and fields to change').optional(),
   updates: z.record(z.string(), z.unknown()).describe('Key-value map of fields to update, applied to the target group(s)').optional(),
-  applyToPrevious: z.string().describe('Session variable name containing IDs from a prior list, e.g. "lastDeviceListIds". Use lm_session list to see available variables.').optional(),
+  applyToPrevious: z.string().describe('Session variable name containing device group objects or IDs from a prior list. Use lm_session list to see available variables.').optional(),
   filter: z.string().describe('Apply this update to all device groups matching the LM filter expression').optional(),
   batchOptions: batchOptionsSchema
 }).loose();
@@ -103,11 +108,8 @@ export const DeviceGroupDeleteArgsSchema = z.object({
   id: z.number().describe('Device group ID to delete (preferred). Alias: groupId').optional(),
   groupId: z.number().describe('Alias for id. Prefer using id instead.').optional(),
   deleteChildren: z.boolean().describe('If true, recursively delete all child groups and their resources').optional(),
-  groups: z.array(z.object({
-    id: z.number().describe('Device group ID (preferred). Alias: groupId').optional(),
-    groupId: z.number().describe('Alias for id. Prefer using id instead.').optional()
-  }).passthrough()).min(1).describe('Array of device group objects with IDs for batch delete').optional(),
-  applyToPrevious: z.string().describe('Session variable name containing IDs from a prior list, e.g. "lastDeviceListIds". Use lm_session list to see available variables.').optional(),
+  groups: z.array(deviceGroupTargetSchema).min(1).describe('Array of device group objects with IDs for batch delete').optional(),
+  applyToPrevious: z.string().describe('Session variable name containing device group objects or IDs from a prior list. Use lm_session list to see available variables.').optional(),
   filter: z.string().describe('Delete all device groups matching this LM filter expression').optional(),
   batchOptions: batchOptionsSchema
 }).strict();

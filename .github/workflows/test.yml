@@ -5,7 +5,6 @@ on:
     branches: [ main, develop ]
     paths-ignore:
       - '**.md'
-      - '**test.yml'
       - 'docs/**'
       - '.gitignore'
       - 'LICENSE'
@@ -13,7 +12,6 @@ on:
     branches: [ main, develop ]
     paths-ignore:
       - '**.md'
-      - '**test.yml'
       - 'docs/**'
       - '.gitignore'
       - 'LICENSE'
@@ -42,13 +40,32 @@ jobs:
     - name: Build project
       run: npm run build
     
-    - name: Run tests
+    - name: Run unit and utility tests
+      env:
+        LOG_LEVEL: error
+      run: npm run test:unit
+
+    - name: Check integration test credentials
+      id: integration
+      shell: bash
+      env:
+        LM_ACCOUNT: ${{ secrets.LM_ACCOUNT }}
+        LM_BEARER_TOKEN: ${{ secrets.LM_BEARER_TOKEN }}
+      run: |
+        if [[ -n "$LM_ACCOUNT" && -n "$LM_BEARER_TOKEN" ]]; then
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Run live-portal integration tests
+      if: steps.integration.outputs.enabled == 'true'
       env:
         LM_ACCOUNT: ${{ secrets.LM_ACCOUNT }}
         LM_BEARER_TOKEN: ${{ secrets.LM_BEARER_TOKEN }}
         LOG_LEVEL: error
         CLEANUP_ON_FAILURE: true
-      run: npm test
+      run: npm run test:integration
     
     - name: Archive test results
       if: always()

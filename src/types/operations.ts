@@ -60,6 +60,7 @@ export interface BatchOptions {
 
 export interface OperationResult<T = unknown> {
   success: boolean;
+  dryRun?: boolean;
   data?: T;
   items?: T[];
   total?: number;
@@ -74,6 +75,8 @@ export interface OperationResult<T = unknown> {
   results?: Array<{
     index: number;
     success: boolean;
+    dryRun?: boolean;
+    input?: unknown;
     data?: T;
     error?: string;
     diagnostics?: unknown;
