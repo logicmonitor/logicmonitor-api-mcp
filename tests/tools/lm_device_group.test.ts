@@ -91,6 +91,8 @@ describe('lm_device_group', () => {
           const result = await client.callTool('lm_device_group', {
             operation: 'list',
             filter: `name:"${testGroup.name}"`,
+            size: 50,
+            autoPaginate: false,
           });
           assertToolSuccess(result);
           const data = extractToolData<{ items: Array<{ id: number; name: string }> }>(result);
@@ -98,9 +100,9 @@ describe('lm_device_group', () => {
             throw new Error('device group not yet visible to list/filter');
           }
         },
-        { maxAttempts: 15, delayMs: 2000 }
+        { maxAttempts: 15, delayMs: 2000, backoffMultiplier: 1 }
       );
-    });
+    }, 60_000);
 
     test('should list device groups with field selection', async () => {
       const result = await client.callTool('lm_device_group', {
@@ -271,7 +273,7 @@ describe('lm_device_group', () => {
             throw new Error('device groups not yet visible to list/filter');
           }
         },
-        { maxAttempts: 15, delayMs: 2000 }
+        { maxAttempts: 15, delayMs: 2000, backoffMultiplier: 1 }
       );
 
       const result = await client.callTool('lm_device_group', {
@@ -290,7 +292,7 @@ describe('lm_device_group', () => {
 
       expect(data.success).toBe(true);
       expect(data.summary.succeeded).toBeGreaterThanOrEqual(2);
-    });
+    }, 60_000);
   });
 
   describe('Delete Operations', () => {
