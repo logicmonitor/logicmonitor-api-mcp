@@ -59,22 +59,20 @@ npm run build
 npm test
 ```
 
-### Run Tests in Watch Mode
+### Run Credential-Free Tests
+
+These unit, utility, and smoke tests do not require a LogicMonitor portal:
 
 ```bash
-npm run test:watch
+npm run test:unit
 ```
 
 ### Run Integration Tests Only
 
+These tests call a live LogicMonitor portal and require the credentials above:
+
 ```bash
 npm run test:integration
-```
-
-### Run with Coverage
-
-```bash
-npm run test:coverage
 ```
 
 ### Run Specific Test File
@@ -263,20 +261,29 @@ await waitFor(() => condition);
 
 ### Workflow Configuration
 
-The test suite runs automatically on:
+The credential-free test suite runs automatically on:
 - Push to `main` or `develop` branches
 - Pull requests to `main` or `develop` branches
 
 Workflow file: `.github/workflows/test.yml`
 
+Live-portal integration tests run only when `LM_ACCOUNT` and `LM_BEARER_TOKEN`
+are available. GitHub does not provide repository secrets to workflows triggered
+by pull requests from forks, so fork PRs run the credential-free suite without
+attempting live portal calls.
+
 ### Required Secrets
 
-Configure these secrets in your GitHub repository settings:
+Only configure these secrets in the protected upstream repository when live
+integration tests should run:
 
 1. Go to **Settings** → **Secrets and variables** → **Actions**
 2. Add the following secrets:
    - `LM_ACCOUNT`: Your LogicMonitor account name
    - `LM_BEARER_TOKEN`: Your API bearer token
+
+Never place credential values in source files, workflow YAML, test fixtures, or
+committed `.env` files. The repository ignores `.env` and local variants.
 
 ### Viewing Test Results
 

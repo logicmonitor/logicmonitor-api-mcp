@@ -15,6 +15,8 @@
     "inspector": "npx @modelcontextprotocol/inspector node dist/index.js",
     "generate:schemas": "orval",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest",
+    "test:unit": "TEST_SUITE=unit NODE_OPTIONS=--experimental-vm-modules jest --testPathPatterns='tests/unit/|tests/utils/|tests/smoke.test.ts'",
+    "test:integration": "TEST_SUITE=integration NODE_OPTIONS=--experimental-vm-modules jest --testPathPatterns='tests/tools/'",
     "eval": "NODE_OPTIONS=--experimental-vm-modules npx tsx tests/eval/run-eval.ts",
     "eval:ci": "NODE_OPTIONS=--experimental-vm-modules jest --testPathPattern=tests/eval",
     "lint": "eslint src --ext .ts"
