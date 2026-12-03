@@ -1,3 +1,19 @@
+# LogicMonitor MCP Server v2.1.3
+
+## Device group dry-run
+
+Patch release that makes device group writes respect `dryRun`.
+
+### Bug Fix
+
+- **Device group dry-run** – Create, update, and delete on `lm_device_group` validate inputs and return the planned change without calling the LogicMonitor API when `dryRun` is true. Batch device-group operations report planned actions instead of executing them.
+
+### Upgrading from v2.1.2
+
+Drop-in replacement. No configuration changes. Device group calls that pass `dryRun: true` no longer perform the write.
+
+---
+
 # LogicMonitor MCP Server v2.1.2
 
 ## Dependency and security updates

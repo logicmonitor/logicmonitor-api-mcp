@@ -1,3 +1,10 @@
+## 2.1.3
+
+### Bug Fix
+- **Device group dry-run** – Create, update, and delete on `lm_device_group` honor `dryRun` and validate inputs without calling the LogicMonitor API. Batch device-group operations report planned actions instead of executing them.
+
+---
+
 ## 2.1.2
 
 ### Dependencies
