@@ -76,6 +76,20 @@ describe('formatLogicMonitorFilter', () => {
       const result = formatLogicMonitorFilter('status:active|pending');
       expect(result).toBe('status:"active"|"pending"');
     });
+
+    it('should keep a comma inside a quoted value', () => {
+      expect(formatLogicMonitorFilter('displayName:"Acme, Inc"')).toBe('displayName:"Acme, Inc"');
+    });
+
+    it('should split AND conditions only outside quoted values', () => {
+      const result = formatLogicMonitorFilter('displayName:"Acme, Inc",hostStatus:alive');
+      expect(result).toBe('displayName:"Acme, Inc",hostStatus:"alive"');
+    });
+
+    it('should keep || inside a quoted value', () => {
+      const result = formatLogicMonitorFilter('description:"a||b"||name:"c"');
+      expect(result).toBe('description:"a||b"||name:"c"');
+    });
   });
 
   describe('field validation', () => {
