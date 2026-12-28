@@ -26,7 +26,7 @@ export function formatLogicMonitorFilter(filter: string, options: FilterOptions 
   if (!filter) return filter;
   
   // Split on logical operators (, for AND, || for OR) while preserving them
-  const parts = filter.split(/(\s*(?:,|\|\|)\s*)/);
+  const parts = splitConditions(filter);
   
   const formattedParts = parts.map(part => {
     // Skip logical operators
@@ -39,6 +39,44 @@ export function formatLogicMonitorFilter(filter: string, options: FilterOptions 
   });
   
   return formattedParts.join('');
+}
+
+// Splits on , and || outside double-quoted values, so a value like "Acme, Inc"
+// stays one condition. Separators, with the whitespace around them, are kept as
+// their own parts.
+function splitConditions(filter: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let inQuotes = false;
+
+  for (let i = 0; i < filter.length; i++) {
+    const char = filter[i];
+    if (char === '"') {
+      inQuotes = !inQuotes;
+      continue;
+    }
+    const isAnd = char === ',';
+    const isOr = char === '|' && filter[i + 1] === '|';
+    if (inQuotes || (!isAnd && !isOr)) {
+      continue;
+    }
+
+    let separatorStart = i;
+    while (separatorStart > start && /\s/.test(filter[separatorStart - 1])) {
+      separatorStart--;
+    }
+    let separatorEnd = i + (isOr ? 2 : 1);
+    while (separatorEnd < filter.length && /\s/.test(filter[separatorEnd])) {
+      separatorEnd++;
+    }
+
+    parts.push(filter.slice(start, separatorStart), filter.slice(separatorStart, separatorEnd));
+    start = separatorEnd;
+    i = separatorEnd - 1;
+  }
+
+  parts.push(filter.slice(start));
+  return parts;
 }
 
 function formatFilterCondition(condition: string, options: FilterOptions): string {
